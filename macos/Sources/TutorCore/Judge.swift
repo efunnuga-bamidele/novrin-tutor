@@ -164,7 +164,8 @@ public enum Judge {
         let s = String(x), t = String(y)
         let isOtherEnd = ends.contains { g in g.contains { e in s.hasSuffix(e) && g.contains { f in e != f && t.hasSuffix(f) && s.dropLast(e.count) == t.dropLast(f.count) } } }
         let isOtherBegin = begins.contains { g in g.contains { e in s.hasPrefix(e) && g.contains { f in e != f && t.hasPrefix(f) && s.dropFirst(e.count) == t.dropFirst(f.count) } } }
-        if isOtherEnd || isOtherBegin || isWord(a) { return .close("“\(a)” can mean something else than “\(b)”.") }
+        if isOtherEnd || isOtherBegin { return .close("“\(a)” can mean something else than “\(b)”.") }
+        if isWord(a) { return .close("“\(a)” is a word too. Did you mean “\(b)”?") }
         return .slip("Written “\(b)”.")
     }
     /// One changed, missing, added or swapped letter each.

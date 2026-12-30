@@ -10,6 +10,10 @@ import Testing
     func epub(_ page: String, more: [(name: String, data: Data)] = []) throws -> Data {
         try ZipWriter.write([("mimetype", Data("application/epub+zip".utf8)), ("META-INF/container.xml", Data("<container><rootfiles><rootfile full-path=\"OPS/book.opf\"/></rootfiles></container>".utf8)), ("OPS/book.opf", Data("<package><manifest><item id=\"a\" href=\"a%20b.xhtml\"/></manifest><spine><itemref idref=\"a\"/></spine></package>".utf8)), ("OPS/a b.xhtml", Data(page.utf8))] + more)
     }
+    @Test func termsInLinesUnderEachOther() {
+        let b = Plain.blocks("Mercury: nearest to the sun\nVenus – the hottest planet, and the one that is\nseen best in the evening\nMars: the red one\n\nAn ordinary paragraph that goes on\nin the next line: like this.", isMarkdown: true)
+        #expect(b == [.paragraph("Mercury: nearest to the sun"), .paragraph("Venus – the hottest planet, and the one that is seen best in the evening"), .paragraph("Mars: the red one"), .paragraph("An ordinary paragraph that goes on in the next line: like this.")])
+    }
     @Test func markdown() {
         let t = Text.typed(Sample.plants)
         #expect(t.passages.map(\.heading) == ["The leaf", "What a plant needs", "From seed to flower", "Parts and their work"])

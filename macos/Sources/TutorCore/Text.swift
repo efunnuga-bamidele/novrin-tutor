@@ -120,6 +120,12 @@ enum Plain {
         guard let f = rest.first, ".)".contains(f), rest.dropFirst().first?.isWhitespace == true else { return nil }
         return (String(rest.dropFirst(2)), true)
     }
+    private static func isTermLine(_ s: String) -> Bool {
+        let head = s.prefix(60)
+        guard let r = [": ", " – ", " — ", " - "].compactMap({ head.range(of: $0) }).min(by: { $0.lowerBound < $1.lowerBound }) else { return false }
+        let t = head[..<r.lowerBound]
+        return t.count >= 2 && t.split(separator: " ").count <= 6 && !t.contains { ".!?;".contains($0) }
+    }
     static func blocks(_ s: String, isMarkdown: Bool) -> [Block] {
         var out: [Block] = [], paragraph: [String] = [], isCode = false, isList = false
         func end() { if !paragraph.isEmpty { out.append(.paragraph(paragraph.joined(separator: isCode ? "\n" : " "))); paragraph = [] } }
@@ -151,6 +157,8 @@ enum Plain {
             // The rest of an item on its next line
             if isList, raw.first?.isWhitespace == true, case .item(let t, let k) = out.last { out[out.count - 1] = .item(t + " " + bare(line), isNumbered: k); continue }
             isList = false
+            // “Term: meaning” in line after line: each is one of its own
+            if isTermLine(line), let f = paragraph.first, isTermLine(f) { end() }
             paragraph.append(bare(line))
         }
         end()

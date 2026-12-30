@@ -61,6 +61,7 @@ public struct Plan: Equatable, Sendable {
     /// The minutes are over, or the clock was set back so far that they would never be.
     static func isBack(_ m: Memory, _ now: Int) -> Bool { guard let b = m.back else { return true }; return b <= now || b - now > (m.wait ?? 0) }
 
+    public func holds(_ s: Side) -> Bool { steps.contains(s) || due.contains(s) || fresh.contains(s) || waiting.contains { $0.side == s } }
     /// New ones are spread evenly among the due ones.
     public var next: Side? {
         if let s = steps.first { return s }

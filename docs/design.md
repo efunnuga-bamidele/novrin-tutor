@@ -42,12 +42,12 @@ Simple patterns, each marked "Found by a pattern":
 
 ## Suggestions by the model
 
-macOS 26 or later with Apple Intelligence. Availability has four answers (ready, switched off, not ready yet, not possible on this Mac), each said in words. Everything else in the app works without it.
+macOS 26 or later with Apple Intelligence. It writes a lesson, cards, and choice questions. Gaps and questions about the order come from the patterns, matching ones from the cards. Availability has four answers (ready, switched off, not ready yet, not possible on this Mac), each said in words. Everything else in the app works without it.
 
 Apple's limits (TN3193, `SystemLanguageModel`): 4,096 tokens for question, material and answer together; about 3 to 4 letters for a token in English, about one for Chinese or Japanese. So one passage is asked at a time, cut to 1,800 tokens by a careful guess, in a new session each time. Too long: half of it is tried once. The answer has the form of a fixed schema, so it is JSON; but it is read as if anybody could have written it:
 
 - lengths and numbers are limited, control signs and signs that turn the direction of writing are taken out, links stay plain text;
-- empty, doubled, and self-answering things are thrown away; a choice needs one right and at least two different wrong answers; a gap must stand in its sentence;
+- empty and doubled things are thrown away, and cards whose two sides are the same; a choice needs one right and at least two different wrong answers. When the answer already stands in the question, there is a warning;
 - numbers in the answer that are not in the passage, and answers with few words of the passage, get a visible warning. The other way round nothing is said: **the app never says that something was checked**.
 
 A request ends after 60 seconds without a new word, and at once when the user stops it.
@@ -83,7 +83,7 @@ Values for the tests, from the tests of `py-fsrs`: grades 3,3,3,3,3,3,1,1,3,3,3,
 
 ### Days and clocks
 
-A learning day begins at 4 in the morning, local time, and is kept as a calendar day without a zone. The days between two answers are the difference of two such days, so summer time and travel cannot make a card half a day late. An answer never counts as before the last one. When the clock was set wrongly to the future and the user answered meanwhile, those cards would sleep for years: when the last answer of a card lies more than one day ahead of today, the app moves it to today, says so, and it can be undone.
+A learning day begins at 4 in the morning, local time, and is kept as a calendar day without a zone. The days between two answers are the difference of two such days, so summer time and travel cannot make a card half a day late. An answer never counts as before the last one. When the clock was set wrongly to the future and the user answered meanwhile, those cards would sleep for years. When the last answer of a card lies more than one day ahead of today, the app **asks** which is right: it cannot know whether the clock was wrong then or is wrong now. Only after a yes are these answers put on today, and that can be undone.
 
 ### Today
 
@@ -99,12 +99,12 @@ A typed answer gets one of four judgements:
 |---|---|
 | Right | the same after small and capital letters, spaces, end marks and kinds of quotation marks |
 | Right, with a slip | an accent; one changed, missing, added or swapped letter in a word of 5 letters or more, two from 10 on. The first letter must be right. The slip is shown |
-| Close: you decide | the difference may be the point: *nitrate* and *nitrite*, *hyper* and *hypo*, *lactase* and *lactose*, a word more or less, "not" |
+| Close: you decide | the difference may be the point: *nitrate* and *nitrite*, *hyper* and *hypo*, *lactase* and *lactose*, a word more or less, "not"; what was typed is another real word (the spell checker of macOS is asked); capitals in answers of up to 3 letters (*Co* and *CO*); raised and lowered numbers; a point or comma in a number that can be read in two ways |
 | Wrong | everything else; another number; and always when it is the answer to another card of the course |
 
 Every judgement can be changed by the user, and what is right is always shown with it, with the explanation and the passage. Quiz results do not move the cards; that would mix guessing among four with remembering.
 
-**Practice test**: a number of questions and minutes. Nothing is judged until the end. The clock is one that goes on while the Mac sleeps and does not care when somebody sets the time. Open "close" answers are counted as open, not as wrong.
+**Practice test**: a number of questions and minutes. Nothing is judged until the end. The clock is one that goes on while the Mac sleeps and does not care when somebody sets the time. Open "close" answers are counted as open, not as wrong, and questions without an answer are counted apart.
 
 ## Progress
 
@@ -118,14 +118,14 @@ One SQLite file, `tutor.novrintutor`, in `~/Library/Application Support/Novrin T
 |---|---|
 | `info` | format, version, next number |
 | `item` | kind, number, JSON, checksum: courses, material, passages, drafts, cards, lessons, questions, quiz results, settings |
-| `answer` | number, card, side, time, day, grade, state before, memory before, time taken, checksum |
+| `answer` | number, card, side, time, day, grade, phase before, chance of knowing it before, time taken, checksum |
 | `picture` | number, data, checksum |
 
 The document is a value in memory. After a change the difference between old and new is written as one transaction (`journal_mode=DELETE`, `synchronous=EXTRA`, `fullfsync`): after a crash or power cut there is the old or the new state. Writing happens on one thread of its own; an answer is written at once. Quitting waits. Before writing, the number of the last change in the file is compared: when another program or an old copy got in between, the app stops writing and says so.
 
 When opened: `quick_check`, every checksum, every value and every link between things. A damaged or newer file is never touched: the user chooses an earlier copy or an empty start, and the damaged file is kept under another name. When the file is gone though there was one, that is said too.
 
-**Earlier copies**: before the first change after a start and then at most once an hour. The newest 6 and the last of each of 10 days. On an APFS disk they are clones and take hardly any room. A **safe copy** can be saved anywhere and brought back.
+**Earlier copies**: before the first change after a start and then at most once an hour. The newest 6 and the last of each of 10 days. They are in the same folder. On an APFS disk they are clones and take hardly any room. A **safe copy** can be saved anywhere and brought back.
 
 Undo and redo: 100 steps, answers too.
 

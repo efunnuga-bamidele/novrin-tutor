@@ -67,6 +67,7 @@ public struct Incoming: Equatable, Sendable {
         public var cards: [Card] = []
         /// Lines without a front or back; already there; cut because they were too long. Pictures and sounds that are not in such a file.
         public var bad = 0, same = 0, cut = 0, media = 0
+        public init() {}
     }
     /// The cards that would be added.
     public func outcome(course: ID, in d: Document) -> Outcome {
