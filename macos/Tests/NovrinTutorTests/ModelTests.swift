@@ -210,4 +210,26 @@ private struct Slow: Writer {
         if m.job != nil { m.stopWriting() }
         #expect(m.job == nil && !m.document.drafts.isEmpty)
     }
+    /// The drafts that were ready are on their way to the disk when the copy comes back. They must not land on it.
+    @Test func aCopyStaysOnTheDisk() async throws {
+        defer { clean() }
+        let m = try model(writer: DemoWriter(pause: 1))
+        #expect(await wait { m.canWrite })
+        let copy = folder.appendingPathComponent("copy.novrintutor"), was = m.document
+        #expect(m.saveNow())
+        try m.keeper.saveCopy(to: copy)
+        m.attempt("x") { $0.removeCourse($0.courses.last!.id); $0.removeDrafts(Set($0.drafts.map(\.id))) }
+        #expect(await wait { m.isSaved })
+        m.courseID = m.document.courses.first!.id
+        m.suggest([.cards, .questions], m.document.passages(of: m.document.materials.first!.id))
+        #expect(await wait { (m.job?.done ?? 9) >= 1 } && m.job != nil)
+        try m.restore(copy)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(m.document == was && m.isSaved)
+        #expect(try Keeper.look(m.keeper.file) == was)
+        // And the next change is saved
+        m.attempt("y") { _ = $0.addCourse("After") }
+        #expect(await wait { m.isSaved })
+        #expect(try Keeper.look(m.keeper.file) == m.document)
+    }
 }

@@ -2,6 +2,9 @@ import Foundation
 import Testing
 @testable import TutorCore
 
+/// `waitUntilExit` can miss the end of a program on a thread without a run loop, and then waits for ever.
+func ended(_ p: Process) { while p.isRunning { usleep(5_000) } }
+
 @Suite struct KeeperTests {
     func opened(_ f: URL) -> Document? { if case .document(let d) = Keeper(folder: f).load() { d } else { nil } }
 
@@ -135,7 +138,7 @@ import Testing
             // It says a line for every answer that is on the disk
             var said = 0
             for try await line in pipe.fileHandleForReading.bytes.lines { said = Int(line) ?? said; if said >= before + 3 + n * 2 { break } }
-            kill(p.processIdentifier, SIGKILL); p.waitUntilExit()
+            kill(p.processIdentifier, SIGKILL); ended(p)
             guard let d = opened(f) else { Issue.record("cannot be opened after round \(n)"); return }
             #expect(d.log.count >= said)
             before = d.log.count

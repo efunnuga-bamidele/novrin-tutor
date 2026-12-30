@@ -119,7 +119,7 @@ public struct Quiz: Equatable, Sendable {
             for k in 0..<min(all.count, 400) {
                 let x = all[(from + k) % all.count]
                 // “Paris” and “Paris, the capital” would both be right
-                guard x.front != front, x.back.count <= 200, !mine.contains(where: { $0.contains(x.plain) || x.plain.contains($0) }), seen.insert(x.plain).inserted else { continue }
+                guard x.front != front, x.back.count <= 200, !mine.contains(where: { $0.contains(x.plain) || x.plain.contains($0) }), !right.contains(where: { Judge.isSameAmount($0, x.back) }), seen.insert(x.plain).inserted else { continue }
                 out.append((x.back, abs(x.back.count - size) + (x.back.contains(where: \.isNumber) == hasNumber ? 0 : 30)))
             }
             return Array(out.sorted { $0.1 < $1.1 }.prefix(8).map(\.0).shuffled(using: &dice).prefix(3))
@@ -129,7 +129,7 @@ public struct Quiz: Equatable, Sendable {
             for c in cards.shuffled(using: &dice).prefix(300) where c.front.count <= 80 && c.back.count <= 80 && !c.back.contains("\n") {
                 let f = Words.fold(c.front), b = Words.fold(c.back)
                 // Each must have only one partner here
-                guard !keys.contains(f), !ends.contains(where: { $0.contains(b) || b.contains($0) }), !(backs[Book.key(c)] ?? []).contains(where: { ends.contains(Words.fold($0)) }), !zip(keys, ends).contains(where: { k, e in (backs[k] ?? []).contains { Words.fold($0) == b } || e == f }) else { continue }
+                guard !keys.contains(f), !ends.contains(where: { $0.contains(b) || b.contains($0) || Judge.isSameAmount($0, b) }), !(backs[Book.key(c)] ?? []).contains(where: { ends.contains(Words.fold($0)) }), !zip(keys, ends).contains(where: { k, e in (backs[k] ?? []).contains { Words.fold($0) == b } || e == f }) else { continue }
                 left.append(c.front); right.append(c.back); keys.append(f); ends.append(b); ids.append(c)
                 if left.count == 4 { break }
             }

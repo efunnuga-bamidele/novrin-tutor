@@ -89,7 +89,7 @@ public struct Incoming: Equatable, Sendable {
             if front.count > Limits.text || back.count > Limits.text { out.cut += 1; front = String(front.prefix(Limits.text)); back = String(back.prefix(Limits.text)) }
             let kind = Words.fold(kinds.map { r[$0] }.joined(separator: " ") + " " + notetype)
             // Who wrote it stays known on the way through a list
-            let by = writers.map { Words.fold(r[$0]) }.joined(separator: " "), marked = tagged.map { Words.fold(r[$0]) }.joined(separator: " ")
+            let by = writers.map { Words.fold(r[$0]) }.joined(separator: " "), marked = (tagged.map { Words.fold(r[$0]) } + tagsForAll.map(Words.fold)).joined(separator: " ")
             let isModel = by.contains("model") || marked.contains(Exchange.mark), isChanged = by.contains("changed") || marked.contains(Exchange.mark + "-changed")
             let tags = Array(Set((tagged.flatMap { r[$0].split { c in c == " " || c == "," || c == ";" }.map(String.init) } + tagsForAll).map { Words.clean($0, most: Limits.name, lines: false) }.filter { !$0.isEmpty && !$0.hasPrefix(Exchange.mark) })).sorted().prefix(Limits.tags)
             let isBoth = kind.contains("reversed") || boths.contains { ["yes", "1", "true"].contains(Words.fold(r[$0])) }

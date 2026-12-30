@@ -168,7 +168,7 @@ enum Plain {
     /// Without the marks of Markdown. Links leave their words.
     private static func bare(_ s: String) -> String {
         var t = s
-        for (p, r) in [("!\\[([^\\]]{0,500})\\]\\([^)]{0,500}\\)", "$1"), ("\\[([^\\]]{1,500})\\]\\([^)]{0,500}\\)", "$1"), ("(\\*\\*|__)(?=\\S)(.+?)(?<=\\S)\\1", "$2"), ("(?<![\\w*])\\*(?=\\S)([^*]+?)(?<=\\S)\\*(?![\\w*])", "$1"), ("(?<!\\w)_(?=\\S)([^_]+?)(?<=\\S)_(?!\\w)", "$1"), ("`([^`]+)`", "$1")] where t.utf8.count < 100_000 { t = t.replacingOccurrences(of: p, with: r, options: .regularExpression) }
+        for (p, r) in [("!\\[([^\\]]{0,500})\\]\\([^)]{0,500}\\)", "$1"), ("\\[([^\\]]{1,500})\\]\\([^)]{0,500}\\)", "$1"), ("(\\*\\*|__)(?=\\S)(.{1,500}?)(?<=\\S)\\1", "$2"), ("(?<![\\w*])\\*(?=\\S)([^*]+?)(?<=\\S)\\*(?![\\w*])", "$1"), ("(?<!\\w)_(?=\\S)([^_]+?)(?<=\\S)_(?!\\w)", "$1"), ("`([^`]+)`", "$1")] where t.utf8.count < 100_000 { t = t.replacingOccurrences(of: p, with: r, options: .regularExpression) }
         return t
     }
 }

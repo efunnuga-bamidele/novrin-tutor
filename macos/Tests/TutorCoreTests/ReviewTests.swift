@@ -18,6 +18,33 @@ import Testing
         for (a, b) in [(".5", "5"), ("21/2", "2½"), ("1/3", "½"), ("0.6", "1/2")] { #expect(kind(a, b) == .wrong, "\(a) for \(b)") }
         #expect(kind("0.5", "½") == .close); #expect(kind("2.5", "2 1/2") == .close)
     }
+    @Test func everydayWaysOfWriting() {
+        for (a, b) in [("2,3,5", "2, 3, 5"), ("(3,4)", "(3, 4)"), ("(3, 4)", "(3,4)"), ("salt & pepper", "salt and pepper"), ("50 percent", "50%"), ("5€", "€5"), ("$5", "5 $"), ("6 x 7", "6 × 7"), ("6*7", "6 × 7"), ("2·3", "2*3"), ("x>=5", "x ≥ 5"), ("x -1=0", "x-1=0"), ("twenty", "20"), ("I don't know", "I do not know"), ("dont go", "don't go"), ("10^-3", "10⁻³"), ("SO4^2-", "SO₄²⁻"), ("km/h speed", "km/h (speed)"), ("It was 1914", "It was 1914!"), ("no", "No"), ("1'000", "1000"), ("can't", "cannot")] { #expect(kind(a, b) == .right, "\(a) for \(b)") }
+        for (a, b) in [("July 14, 1789", "14 July 1789"), ("1914 -1918", "1914-1918"), ("3 5", "3 -5"), ("3,4", "3, 4"), ("3.14159265358979323800", "3.14159265358979323846"), ("$5", "-$5"), ("a/bc", "a/(bc)")] { #expect(kind(a, b) == .close, "\(a) for \(b)") }
+        for (a, b) in [("its", "it's"), ("were", "we're")] { #expect(kind(a, b) == .slip, "\(a) for \(b)") }
+        for (a, b) in [("56", "5'6\""), ("temperature 5", "temperature -5"), ("x-1", "1-x"), ("3.4", "3, 4"), ("50", "50%"), ("5€", "$5")] { #expect(kind(a, b) != .right && kind(a, b) != .slip, "\(a) for \(b)") }
+        // The spell checker knows German nouns only with a capital
+        #expect({ if case .close = Judge.typed("Kirsche", right: ["Kirche"], isWord: { $0 == "Kirsche" }) { true } else { false } }())
+    }
+    @Test func theSameAmountOnAnotherCard() {
+        #expect({ if case .close = Judge.typed("1/2", right: ["0.5"], others: ["1/2"]) { true } else { false } }())
+        var d = Document(); let c = d.addCourse("a")
+        for (f, b) in [("cos 60°", "0.5"), ("chance of heads", "1/2"), ("a", "7"), ("b", "9"), ("c", "3")] { d.put(Card(course: c, front: f, back: b)) }
+        for seed in 0..<200 {
+            for i in Quiz.make(d, course: c, count: 5, kinds: [.choice, .match], seed: UInt64(seed)).items {
+                if ["cos 60°", "chance of heads"].contains(i.prompt) { #expect(!(i.choices.contains("0.5") && i.choices.contains("1/2"))) }
+                #expect(!(i.partners.contains("0.5") && i.partners.contains("1/2")))
+            }
+        }
+    }
+    @Test func oddMarkdownIsReadInTime() {
+        let c = ContinuousClock()
+        #expect(c.measure { _ = Text.typed(String(repeating: "**a ", count: 10_000)) } < .seconds(5))
+    }
+    @Test func theMarkForAWholeList() throws {
+        var d = Document(); let c = d.addCourse("a")
+        #expect(try Incoming(Data("#separator:tab\n#tags:written-by-model\nOne\t1\n".utf8)).outcome(course: c, in: d).cards.first?.origin == .model)
+    }
     @Test func frontsThatOnlyLookTheSame() {
         var d = Document(); let c = d.addCourse("a")
         for (f, b) in [("schon", "already"), ("schön", "beautiful"), ("Co", "cobalt"), ("CO", "carbon monoxide"), ("Polish", "from Poland"), ("polish", "make shiny"), ("big ", "large"), ("big", "huge")] { d.put(Card(course: c, front: f, back: b)) }
@@ -102,7 +129,7 @@ import Testing
         let place = FileManager.default.temporaryDirectory.appendingPathComponent("novrin-tutor-full-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: place.appendingPathComponent("disk"), withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: place) }
-        @discardableResult func run(_ a: [String]) throws -> Int32 { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil"); p.arguments = a; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try p.run(); p.waitUntilExit(); return p.terminationStatus }
+        @discardableResult func run(_ a: [String]) throws -> Int32 { let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/hdiutil"); p.arguments = a; p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice; try p.run(); ended(p); return p.terminationStatus }
         let image = place.appendingPathComponent("a.dmg").path, disk = place.appendingPathComponent("disk")
         try #require(try run(["create", "-quiet", "-size", "2m", "-fs", "HFS+", "-volname", "tutor-test", image]) == 0)
         try #require(try run(["attach", "-quiet", "-nobrowse", "-mountpoint", disk.path, image]) == 0)

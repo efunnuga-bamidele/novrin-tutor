@@ -26,7 +26,7 @@ public enum Judge {
             let g = pieces(given)
             // What is right somewhere else was meant for there
             let first = Words.fold(given).first, rights = right.map { pieces($0) }
-            for o in others where abs(o.count - given.count) <= 6 && Words.fold(String(o.prefix(4))).first == first { let p = pieces(o); if p == g, !rights.contains(p) { return .wrong } }
+            for o in others where abs(o.count - given.count) <= 6 && Words.fold(String(o.prefix(4))).first == first { let p = pieces(o); if p == g, !rights.contains(where: { $0 == p || isSame($0, p) }) { return .wrong } }
         }
         return best
     }
@@ -35,7 +35,11 @@ public enum Judge {
     // MARK: Taking apart
 
     private static let raised: [Character: Character] = ["⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "⁻": "-", "⁺": "+"]
-    private static func pieces(_ s: String, raises: Bool = true) -> [Piece] {
+    /// Signs that can be written in several ways.
+    private static let signs = [("!=", "≠"), (">=", "≥"), ("<=", "≤"), ("+-", "±"), ("->", "→"), ("×", "*"), ("÷", "/")]
+    private static let money = Set("$€£¥")
+    /// In small letters, and each sign in one way.
+    private static func written(_ s: String, raises: Bool = true) -> String {
         var t = "", wasRaised = false
         for c in s.precomposedStringWithCanonicalMapping {
             // 2½ is not 21⁄2
@@ -43,6 +47,13 @@ public enum Judge {
             if let r = raised[c] { if raises, !wasRaised { t.append("^") }; t.append(r); wasRaised = true } else { t.append(c); wasRaised = false }
         }
         t = Words.plain(t).replacingOccurrences(of: "\u{2044}", with: "/")
+        for (a, b) in signs where t.contains(a) { t = t.replacingOccurrences(of: a, with: b) }
+        t = t.replacingOccurrences(of: "(?<=[0-9)]) ?· ?(?=[\\p{L}0-9(])|(?<=[0-9]) ?x ?(?=[0-9])", with: "*", options: .regularExpression)
+        // don't, do not
+        if t.contains("t") {
+            t = t.replacingOccurrences(of: "\\bcan'?t\\b", with: "cannot", options: .regularExpression).replacingOccurrences(of: "\\bwon't\\b", with: "will not", options: .regularExpression)
+            t = t.replacingOccurrences(of: "\\b(do|does|did|is|are|was|were|has|have|had|would|could|should)n'?t\\b", with: "$1 not", options: .regularExpression)
+        }
         // .5 is 0.5
         t = t.replacingOccurrences(of: "(^|[\\s(+*/=<>~≈$€£-])[.,](?=[0-9])", with: "$10.", options: .regularExpression)
         // U.S.A. is one word
@@ -50,15 +61,19 @@ public enum Judge {
         // Thousands with a space between
         t = t.replacingOccurrences(of: "(?<![0-9.,])([0-9]{1,3})((?: [0-9]{3})+)(?![0-9])", with: "$1\u{1}$2", options: .regularExpression)
         if t.contains("\u{1}") { t = t.replacingOccurrences(of: "\u{1} ([0-9]{3})(?: ([0-9]{3}))?(?: ([0-9]{3}))?", with: "$1$2$3", options: .regularExpression) }
-        let c = Array(t)
+        return t
+    }
+    /// `splits`: a comma parts numbers and is never in one.
+    private static func pieces(_ s: String, raises: Bool = true, splits: Bool = false) -> [Piece] {
+        let c = Array(written(s, raises: raises))
         var out: [Piece] = [], n = 0
         func isDigit(_ k: Int) -> Bool { c.indices.contains(k) && c[k].isASCII && c[k].isNumber }
         while n < c.count {
             let x = c[n]
-            if isDigit(n) || x == "-" && isDigit(n + 1) && (n == 0 || !(c[n - 1].isLetter || c[n - 1].isNumber || c[n - 1] == ")")) {
+            if isDigit(n) || x == "-" && isDigit(n + 1) && (n == 0 || !(c[n - 1].isLetter || c[n - 1].isNumber || c[n - 1] == ")" || c[n - 1] == " " && n > 1 && isMinus(c, n))) {
                 var s = String(x)
                 n += 1
-                while isDigit(n) || n < c.count && ".,'".contains(c[n]) && isDigit(n + 1) && isDigit(n - 1) { s.append(c[n]); n += 1 }
+                while isDigit(n) || n < c.count && isDigit(n + 1) && isDigit(n - 1) && (c[n] == "." || c[n] == "," && !splits || c[n] == "'" && isDigit(n + 2) && isDigit(n + 3)) { s.append(c[n]); n += 1 }
                 out.append(.number(s))
             } else if x.isLetter || x.isNumber {
                 var s = ""
@@ -70,11 +85,18 @@ public enum Judge {
                 n += 1
             }
         }
+        // €5 and 5 €
+        for k in out.indices.dropLast() { if case .sign(let m) = out[k], money.contains(m), case .number = out[k + 1] { out.swapAt(k, k + 1) } }
         return out
     }
+    /// A minus with a space before it: after a number or a single letter it takes away (x −1), after a word it belongs to the number.
+    private static func isMinus(_ c: [Character], _ n: Int) -> Bool { let a = c[n - 2]; return a.isNumber || a == ")" || a.isLetter && (n < 4 || !c[n - 3].isLetter) }
     /// Signs that mostly mean nothing (well-known, leaf (green), Paris!) and sometimes everything: −x, Cl⁻, n!, 2·(3+4).
     private static func marks(_ s: String) -> String {
-        let c = Array(Words.plain(s)), isMaths = c.contains { "+*/=<>^√∫∑×·÷±≤≥≠⁄".contains($0) }
+        let c = Array(written(s))
+        // The longest word: km/h (speed) is no sum
+        let longest = c.split { !$0.isLetter }.map(\.count).max() ?? 0
+        let isMaths = c.contains { "+*=<>^√∫∑±≤≥≠".contains($0) } || longest < 4 && c.contains("/")
         var out = ""
         for (n, x) in c.enumerated() {
             let a = n > 0 ? c[n - 1] : " ", b = n + 1 < c.count ? c[n + 1] : " "
@@ -82,8 +104,9 @@ public enum Judge {
             switch x {
             case "-":
                 // Between two words or numbers it is a hyphen; before a number it belongs to the number
-                if isMaths ? !b.isNumber || !isEdge(a) : (isEdge(a) && (b.isLetter || b == "(")) || (a.isLetter && (b.isWhitespace || b == "+" || b == ")") && c.count <= 12) { out.append(x) }
-            case "!": if a.isNumber || a == ")" || a.isLetter && (n < 2 || !c[n - 2].isLetter) { out.append(x) }
+                let takesAway = a == " " && n > 1 && isMinus(c, n)
+                if isMaths ? !b.isNumber || !isEdge(a) || takesAway : (isEdge(a) && (b.isLetter || b == "(" || money.contains(b) || b.isNumber && takesAway)) || (a.isLetter && (b.isWhitespace || b == "+" || b == ")") && c.count <= 12) { out.append(x) }
+            case "!": if longest < 2 || isMaths, a.isNumber || a == ")" || a.isLetter && (n < 2 || !c[n - 2].isLetter) { out.append(x) }
             case "(", ")", "[", "]", "{", "}": if isMaths { out.append(x) }
             default: break
             }
@@ -100,6 +123,9 @@ public enum Judge {
         default: return nil
         }
     }
+    private static func isSame(_ a: [Piece], _ b: [Piece]) -> Bool { if let x = amount(a), let y = amount(b) { abs(x.0 - y.0) < 1e-9 } else { false } }
+    /// 0.5 and 1/2.
+    static func isSameAmount(_ a: String, _ b: String) -> Bool { a.count < 24 && b.count < 24 && a.contains(where: \.isNumber) && b.contains(where: \.isNumber) && isSame(pieces(a), pieces(b)) }
     /// How a number can be read; the usual way first.
     private static func values(_ s: String) -> [Double] {
         let isNegative = s.hasPrefix("-"), t = s.replacingOccurrences(of: "'", with: "").drop { $0 == "-" }
@@ -117,7 +143,7 @@ public enum Judge {
         let asPoint = commas + dots == 1 ? v(t.replacingOccurrences(of: ",", with: ".")) : nil, asGroup = isGrouped(sign) ? v(bare) : nil
         return (sign == "," ? [asGroup, asPoint] : [asPoint, asGroup]).compactMap(\.self)
     }
-    private static let names: [String: String] = ["zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12"]
+    private static let names: [String: String] = ["zero": "0", "one": "1", "two": "2", "three": "3", "four": "4", "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9", "ten": "10", "eleven": "11", "twelve": "12", "thirteen": "13", "fourteen": "14", "fifteen": "15", "sixteen": "16", "seventeen": "17", "eighteen": "18", "nineteen": "19", "twenty": "20", "thirty": "30", "forty": "40", "fifty": "50", "sixty": "60", "seventy": "70", "eighty": "80", "ninety": "90"]
     private static let denials: Set<String> = ["not", "no", "never", "without", "nicht", "kein", "keine", "nie", "ohne", "ne", "pas", "non", "sans", "nunca", "sin"]
 
     // MARK: Comparing
@@ -131,7 +157,17 @@ public enum Judge {
             func bare(_ p: [Piece]) -> [Piece] { if p.count > 1, case .word(let w) = p[0], ["a", "an", "the", "to"].contains(w) { Array(p.dropFirst()) } else { p } }
             (g, r) = (bare(g), bare(r))
         }
-        if g == r { return letters(given, right) }
+        if g == r {
+            // its and it's
+            let marks = { (s: String) in written(s).components(separatedBy: "'").dropLast().filter { $0.last?.isLetter == true }.count }
+            if marks(given) != marks(right), letters(given, right) == .right { return .slip("Written “\(short(right))”.") }
+            return letters(given, right)
+        }
+        // 2,3,5 and 2, 3, 5
+        if pieces(given, splits: true) == pieces(right, splits: true) {
+            let numbers = pieces(right, splits: true).filter { if case .number = $0 { true } else { false } }.count
+            return numbers > 2 && !given.contains(where: \.isLetter) || given.contains("(") && right.contains("(") ? .right : .close("The comma can part two numbers or be in one.")
+        }
         if let a = amount(g), let b = amount(r), a.isFraction || b.isFraction { return abs(a.0 - b.0) < 1e-9 ? .close("It is the same number, written in another way.") : .wrong }
         // Ca²⁺ and Ca²⁻, x+1 and x−1
         let plus = { (s: String) in s.filter { $0 == "+" || $0 == "⁺" }.count }, minus = { (s: String) in s.filter { "-−–⁻".contains($0) }.count }
@@ -139,6 +175,7 @@ public enum Judge {
         if pieces(given, raises: false) == pieces(right, raises: false) { return .close("A raised number can mean something else.") }
         func joined(_ p: [Piece]) -> String? { var s = ""; for x in p { guard case .word(let w) = x else { return nil }; s += w }; return s }
         if g.count != r.count, let a = joined(g), a == joined(r) { return .slip("Written “\(short(right))”.") }
+        if g.count == r.count, isTurned(g, r) { return .close("The same words in another order.") }
         guard g.count == r.count else { return lengths(g, r) }
 
         var slips: [String] = [], close: String?, same = 0, small = 0
@@ -148,7 +185,10 @@ public enum Judge {
             case (.number(let x), .number(let y)):
                 let v = values(x), w = values(y)
                 guard let p = v.first, let q = w.first else { return .wrong }
-                if p == q { same += 1 } else if !Set(v).isDisjoint(with: w) { close = "The point or comma in the number can be read in two ways." } else { return .wrong }
+                // More places than the computer compares
+                if p == q, max(x.count, y.count) > 15 { close = "The long numbers are not written in the same way." } else if p == q { same += 1 } else if !Set(v).isDisjoint(with: w) { close = "The point or comma in the number can be read in two ways." } else { return .wrong }
+            case (.sign("&"), .word(let w)), (.word(let w), .sign("&")): if ["and", "und", "y", "et", "e"].contains(w) { same += 1 } else { return .wrong }
+            case (.sign("%"), .word(let w)), (.word(let w), .sign("%")): if ["percent", "prozent"].contains(w) { same += 1 } else { return .wrong }
             case (.number(let x), .word(let y)): if names[y] == x { same += 1 } else { return .wrong }
             case (.word(let x), .number(let y)): if names[x] == y { same += 1 } else { return .wrong }
             case (.word(let x), .word(let y)):
@@ -166,12 +206,21 @@ public enum Judge {
         if let close { return .close(close) }
         return slips.isEmpty ? .right : .slip(slips.joined(separator: " "))
     }
+    /// July 14, 1789 and 14 July 1789. Not for sums.
+    private static func isTurned(_ g: [Piece], _ r: [Piece]) -> Bool {
+        guard r.count < 100, r.contains(where: { if case .word(let w) = $0 { w.count >= 3 } else { false } }), !r.contains(where: { if case .sign = $0 { true } else { false } }) else { return false }
+        var rest = r
+        for p in g { guard let k = rest.firstIndex(of: p) else { return false }; rest.remove(at: k) }
+        return true
+    }
     private static func short(_ s: String) -> String { s.count > 80 ? s.prefix(80) + "…" : s }
 
     /// The same but for small and capital letters. In a very short answer they can be the point: Mg and mg, CO and Co.
     private static func letters(_ given: String, _ right: String) -> Judgement {
         let a = given.filter(\.isLetter), b = right.filter(\.isLetter)
         guard a != b, b.count <= 3, a.lowercased() == b.lowercased() else { return .right }
+        // No, Yes: these are no signs of chemistry
+        if denials.contains(b.lowercased()) || ["yes", "ja", "si", "oui"].contains(b.lowercased()) { return .right }
         if b.count == 3, a.dropFirst() == b.dropFirst(), b.dropFirst().allSatisfy(\.isLowercase) { return .right }
         return .close("Small and capital letters are different.")
     }
@@ -204,7 +253,7 @@ public enum Judge {
         let isOtherEnd = ends.contains { g in g.contains { e in s.hasSuffix(e) && g.contains { f in e != f && t.hasSuffix(f) && s.dropLast(e.count) == t.dropLast(f.count) } } }
         let isOtherBegin = begins.contains { g in g.contains { e in s.hasPrefix(e) && g.contains { f in e != f && t.hasPrefix(f) && s.dropFirst(e.count) == t.dropFirst(f.count) } } }
         if isOtherEnd || isOtherBegin { return .close("“\(a)” can mean something else than “\(b)”.") }
-        if isWord(a) { return .close("“\(a)” is a word too. Did you mean “\(b)”?") }
+        if isWord(a) || isWord(a.capitalized) { return .close("“\(a)” is a word too. Did you mean “\(b)”?") }
         return .slip("Written “\(b)”.")
     }
     /// One changed, missing, added or swapped letter each.

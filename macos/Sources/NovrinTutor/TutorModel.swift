@@ -128,7 +128,7 @@ struct World {
     /// After a damaged file: with an earlier version, or with nothing.
     func goOn(with copy: Keeper.Copy?) {
         do {
-            if let copy { _ = try keeper.bringBack(copy.url); load(); say("The earlier version is open") } else if let kept = try keeper.setAside() { startEmpty(); messages.append("The damaged file is kept as “\(kept.lastPathComponent)”.") } else { startEmpty() }
+            if let copy { take(.document(try keeper.bringBack(copy.url))); say("The earlier version is open") } else if let kept = try keeper.setAside() { startEmpty(); messages.append("The damaged file is kept as “\(kept.lastPathComponent)”.") } else { startEmpty() }
         } catch { messages.append("That did not work: \(error.localizedDescription)") }
     }
     private func startEmpty() { take(.fresh) }
@@ -136,8 +136,8 @@ struct World {
     func restore(_ u: URL) throws {
         stopWriting()
         guard saveNow() else { throw Refusal("Nothing was brought back, because the present state could not be saved first. \(saveProblem ?? "")") }
-        _ = try keeper.bringBack(u)
-        load()
+        // Not read once more: the keeper would forget that a save of the state before may still be on its way
+        take(.document(try keeper.bringBack(u)))
         say("The copy is back. What was here before is under Earlier versions.")
     }
     func ask(toRestore u: URL, name: String) async throws {

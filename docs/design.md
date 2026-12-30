@@ -97,9 +97,9 @@ A typed answer gets one of four judgements:
 
 | | |
 |---|---|
-| Right | the same after small and capital letters, spaces, end marks and kinds of quotation marks; .5 and 0.5; ½ and 1/2 |
-| Right, with a slip | an accent; one changed, missing, added or swapped letter in a word of 5 letters or more, two from 10 on. The first letter must be right. The slip is shown |
-| Close: you decide | the difference may be the point: *nitrate* and *nitrite*, *hyper* and *hypo*, *lactase* and *lactose*, a word more or less, "not"; what was typed is another real word (the spell checker of macOS is asked); capitals in answers of up to 3 letters (*Co* and *CO*); raised and lowered numbers; a point or comma in a number that can be read in two ways; a minus, a bracket or a "!" that can carry the meaning (*−x*, *Cl⁻*, *n!*, *2·(3+4)*), not a hyphen between words or a "!" after a sentence; the same number written in another way (0.5 for ½) |
+| Right | the same after small and capital letters, spaces, end marks and kinds of quotation marks; .5 and 0.5; ½ and 1/2; signs that can be written in several ways (× and \*, ≥ and >=, & and "and", % and "percent", €5 and 5 €); *don't* and *do not*; numbers in a list with or without spaces |
+| Right, with a slip | an accent; one changed, missing, added or swapped letter in a word of 5 letters or more, two from 10 on. The first letter must be right. *its* for *it's*. The slip is shown |
+| Close: you decide | the difference may be the point: *nitrate* and *nitrite*, *hyper* and *hypo*, *lactase* and *lactose*, a word more or less, "not"; what was typed is another real word (the spell checker of macOS is asked); capitals in answers of up to 3 letters (*Co* and *CO*); raised and lowered numbers; a point or comma in a number that can be read in two ways; a minus, a bracket or a "!" that can carry the meaning (*−x*, *Cl⁻*, *n!*, *2·(3+4)*), not a hyphen between words or a "!" after a sentence; the same number written in another way (0.5 for ½); the same words in another order (*July 14, 1789*) |
 | Wrong | everything else; another number; and always when it is the answer to another card of the course |
 
 Every judgement can be changed by the user, and what is right is always shown with it, with the explanation and the passage. A quiz that is ended early counts only the questions that were judged. Quiz results do not move the cards; that would mix guessing among four with remembering.
