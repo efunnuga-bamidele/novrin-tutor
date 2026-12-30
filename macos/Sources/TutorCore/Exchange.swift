@@ -3,9 +3,9 @@ import Foundation
 /// A list from another program, understood as well as possible. The user sees and corrects it before anything is added.
 public struct Incoming: Equatable, Sendable {
     public enum Role: String, CaseIterable, Sendable, Identifiable {
-        case skip, front, back, extra, tags, kind, both
+        case skip, front, back, extra, tags, kind, both, writer
         public var id: String { rawValue }
-        public var title: String { switch self { case .skip: "Leave out"; case .front: "Front"; case .back: "Back"; case .extra: "More for the back"; case .tags: "Tags"; case .kind: "Kind of card"; case .both: "Both directions" } }
+        public var title: String { switch self { case .skip: "Leave out"; case .front: "Front"; case .back: "Back"; case .extra: "More for the back"; case .tags: "Tags"; case .kind: "Kind of card"; case .both: "Both directions"; case .writer: "Written by" } }
     }
     public private(set) var rows: [[String]]
     public private(set) var head: [String]?
@@ -60,6 +60,7 @@ public struct Incoming: Equatable, Sendable {
         case "tags", "tag", "schlagworte": .tags
         case "kind", "type", "art": .kind
         case "both directions": .both
+        case "written by": .writer
         default: nil
         }
     }
@@ -73,7 +74,7 @@ public struct Incoming: Equatable, Sendable {
     public func outcome(course: ID, in d: Document) -> Outcome {
         var out = Outcome(), seen = Set(d.cards.lazy.filter { $0.course == course }.map(Self.key))
         let columns = { (r: Role) in roles.indices.filter { roles[$0] == r } }
-        let fronts = columns(.front), backs = columns(.back) + columns(.extra), tagged = columns(.tags), kinds = columns(.kind), boths = columns(.both)
+        let fronts = columns(.front), backs = columns(.back) + columns(.extra), tagged = columns(.tags), kinds = columns(.kind), boths = columns(.both), writers = columns(.writer)
         for r in rows {
             func join(_ c: [Int], most: Int = Limits.text) -> String {
                 Words.clean(c.map { k in
@@ -87,9 +88,14 @@ public struct Incoming: Equatable, Sendable {
             var front = join(fronts), back = join(backs)
             if front.count > Limits.text || back.count > Limits.text { out.cut += 1; front = String(front.prefix(Limits.text)); back = String(back.prefix(Limits.text)) }
             let kind = Words.fold(kinds.map { r[$0] }.joined(separator: " ") + " " + notetype)
-            let tags = Array(Set((tagged.flatMap { r[$0].split { c in c == " " || c == "," || c == ";" }.map(String.init) } + tagsForAll).map { Words.clean($0, most: Limits.name, lines: false) }.filter { !$0.isEmpty })).sorted().prefix(Limits.tags)
+            // Who wrote it stays known on the way through a list
+            let by = writers.map { Words.fold(r[$0]) }.joined(separator: " "), marked = tagged.map { Words.fold(r[$0]) }.joined(separator: " ")
+            let isModel = by.contains("model") || marked.contains(Exchange.mark), isChanged = by.contains("changed") || marked.contains(Exchange.mark + "-changed")
+            let tags = Array(Set((tagged.flatMap { r[$0].split { c in c == " " || c == "," || c == ";" }.map(String.init) } + tagsForAll).map { Words.clean($0, most: Limits.name, lines: false) }.filter { !$0.isEmpty && !$0.hasPrefix(Exchange.mark) })).sorted().prefix(Limits.tags)
             let isBoth = kind.contains("reversed") || boths.contains { ["yes", "1", "true"].contains(Words.fold(r[$0])) }
             func add(_ c: Card) {
+                var c = c
+                if isModel { (c.origin, c.isChanged) = (.model, isChanged) }
                 guard (try? Check.card(c, isDraft: true)) != nil else { out.bad += 1; return }
                 if seen.insert(Self.key(c)).inserted { out.cards.append(c) } else { out.same += 1 }
             }
@@ -116,6 +122,8 @@ public struct Incoming: Equatable, Sendable {
 }
 
 public enum Exchange {
+    /// A tag for Anki, and for the way back.
+    static let mark = "written-by-model"
     private static let signs = Set("=+-@\t\r\n＝＋－＠".unicodeScalars)
     /// Would a table program take it for a formula?
     private static func isRisky(_ s: Substring) -> Bool {
@@ -130,8 +138,8 @@ public enum Exchange {
 
     /// For table programs, and for this app. Without pictures and without the learning record.
     public static func table(_ cards: [Card], _ d: Document) -> Data {
-        var out = "Front,Back,Kind,Both directions,Tags,Course,Source\r\n"
-        for c in cards { out += [c.front, c.back, c.kind == .gap ? "gap" : "card", c.both ? "yes" : "no", c.tags.map { $0.replacingOccurrences(of: " ", with: "_") }.joined(separator: " "), d.courses[id: c.course]?.name ?? "", d.place(c.passage) ?? ""].map { quoted(safe($0)) }.joined(separator: ",") + "\r\n" }
+        var out = "Front,Back,Kind,Both directions,Tags,Course,Source,Written by\r\n"
+        for c in cards { out += [c.front, c.back, c.kind == .gap ? "gap" : "card", c.both ? "yes" : "no", c.tags.map { $0.replacingOccurrences(of: " ", with: "_") }.joined(separator: " "), d.courses[id: c.course]?.name ?? "", d.place(c.passage) ?? "", c.origin != .model ? "" : c.isChanged ? "Apple's model, changed by the user" : "Apple's model"].map { quoted(safe($0)) }.joined(separator: ",") + "\r\n" }
         return Data([0xEF, 0xBB, 0xBF]) + Data(out.utf8)
     }
     /// Anki's “Notes in Plain Text”.
@@ -140,7 +148,7 @@ public enum Exchange {
         var out = "#separator:tab\n#html:true\n#notetype column:1\n#deck column:2\n#tags column:5\n"
         for c in cards {
             let front = c.kind == .gap ? Gap.parts(c.front).map { $0.isGap ? "{{c1::\(html($0.text))}}" : html($0.text) }.joined() : html(c.front)
-            out += [c.kind == .gap ? "Cloze" : c.both ? "Basic (and reversed card)" : "Basic", html(d.courses[id: c.course]?.name ?? ""), front, html(c.back), c.tags.map { $0.replacingOccurrences(of: " ", with: "_") }.joined(separator: " ")].map(quoted).joined(separator: "\t") + "\n"
+            out += [c.kind == .gap ? "Cloze" : c.both ? "Basic (and reversed card)" : "Basic", html(d.courses[id: c.course]?.name ?? ""), front, html(c.back), (c.tags + (c.origin != .model ? [] : [c.isChanged ? mark + "-changed" : mark])).map { $0.replacingOccurrences(of: " ", with: "_") }.joined(separator: " ")].map(quoted).joined(separator: "\t") + "\n"
         }
         return Data(out.utf8)
     }

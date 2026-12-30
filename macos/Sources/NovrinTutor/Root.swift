@@ -94,7 +94,7 @@ struct OriginLine: View {
     @Environment(\.skin) private var skin
     var body: some View {
         if origin == .model {
-            Label(isDraft ? "Written by Apple's model. It can be wrong." : isChanged ? "Written by Apple's model, then changed by you" : "Written by Apple's model, taken by you. It can be wrong.", systemImage: "sparkles").font(.system(size: 12, weight: .medium)).foregroundStyle(skin.alarm)
+            Label(isDraft ? "Written by Apple's model. It can be wrong." : isChanged ? "Written by Apple's model, then changed by you. It can still be wrong." : "Written by Apple's model, taken by you. It can be wrong.", systemImage: "sparkles").font(.system(size: 12, weight: .medium)).foregroundStyle(skin.alarm)
         } else if origin == .pattern { Label("Found by a pattern in the text" + (isChanged ? ", then changed by you" : ""), systemImage: "text.magnifyingglass").font(.system(size: 12, weight: .medium)).foregroundStyle(skin.soft) } else if origin == .imported { Label("From a list", systemImage: "tray.and.arrow.down").font(.system(size: 12, weight: .medium)).foregroundStyle(skin.soft) }
     }
 }

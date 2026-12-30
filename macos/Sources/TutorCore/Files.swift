@@ -65,7 +65,9 @@ enum Word {
             switch n {
             // The same text once more, for older programs; and what was deleted
             case "Fallback", "del", "moveFrom", "instrText": hidden = 1
-            case "p": if table == 0 { (text, isHeading, list) = ("", false, nil) }
+            case "p":
+                // A text box stands inside of a paragraph: what came before it is not lost
+                if table == 0 { if !text.allSatisfy(\.isWhitespace) { out.append(isHeading ? .heading(text) : .paragraph(text)) }; (text, isHeading, list) = ("", false, nil) }
             case "pStyle": if headings.contains(a["val"] ?? "") { isHeading = true }
             case "numId": if let v = a["val"], v != "0" { list = v }
             case "tbl": table += 1
@@ -113,6 +115,7 @@ enum PDF {
             }
         }
         if out.isEmpty { throw Refusal("There are no letters in it, only pictures of pages. Reading scanned pages is not possible yet.") }
+        if letters >= Limits.letters { return (out, "The file is too long: its end was left out.") }
         if d.pageCount > Limits.pages { return (out, "Only the first 3,000 pages were read.") }
         return (out, empty > 0 ? "\(Words.count(empty, "page")) had no letters, only pictures, and \(empty == 1 ? "was" : "were") left out." : nil)
     }
@@ -161,18 +164,19 @@ enum Epub {
         try Markup.read(opf, start: { n, a in
             if n == "item", let id = a["id"], let h = a["href"], let p = path(h, from: root) { items[id] = p } else if n == "itemref", let id = a["idref"], a["linear"] != "no" { order.append(id) }
         })
-        var out: [Block] = [], bad = 0, seen = Set<String>(), letters = 0
+        var out: [Block] = [], bad = 0, seen = Set<String>(), letters = 0, isCut = false
         for id in order {
             guard let p = items[id], seen.insert(p).inserted else { continue }
-            guard letters < Limits.letters else { break }
+            guard letters < Limits.letters else { isCut = true; break }
             do {
                 guard let d = try z.read(p) else { bad += 1; continue }
                 let b = HTML.blocks(try Plain.text(d))
-                letters += d.count / 3
+                letters += b.reduce(0) { $0 + $1.letters }
                 out += b
             } catch { bad += 1 }
         }
-        return (out, bad > 0 ? "\(Words.count(bad, "part")) of the book could not be read and \(bad == 1 ? "was" : "were") left out." : nil)
+        let notes = [bad > 0 ? "\(Words.count(bad, "part")) of the book could not be read and \(bad == 1 ? "was" : "were") left out." : nil, isCut ? "The book is too long: its end was left out." : nil].compactMap(\.self)
+        return (out, notes.isEmpty ? nil : notes.joined(separator: " "))
     }
 }
 

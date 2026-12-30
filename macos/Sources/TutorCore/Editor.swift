@@ -98,7 +98,13 @@ extension Document {
     /// The user takes a draft as it is, or as they changed it. Who wrote it stays known.
     public mutating func take(_ id: ID, as changed: Draft.Thing? = nil) throws {
         guard let d = drafts[id: id] else { throw Refusal("This draft is not there any more.") }
-        let isChanged = changed != nil && changed != d.thing
+        // Only other words count as changed, not a tag or a second direction
+        let isChanged = switch (d.thing, changed) {
+        case (_, nil): false
+        case (.card(let a), .card(let b)): a.front != b.front || a.back != b.back || a.kind != b.kind
+        case (.lesson(let a), .lesson(let b)): a.title != b.title || a.text != b.text
+        default: changed != d.thing
+        }
         switch changed ?? d.thing {
         case .card(var c): (c.id, c.origin, c.isChanged, c.course, c.passage) = (0, d.origin, isChanged, d.course, d.passage); put(c)
         case .lesson(var l): (l.id, l.origin, l.isChanged, l.course, l.passage) = (0, d.origin, isChanged, d.course, d.passage); put(l)

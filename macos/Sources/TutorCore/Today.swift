@@ -81,9 +81,10 @@ public struct Progress: Equatable, Sendable {
     /// Due today (with everything late) and on each of the next 13 days.
     public var coming = [Int](repeating: 0, count: 14)
     /// Days until it would fall below the wanted chance.
-    public static let firm = 21.0
+    public static let firm = 21
     public init(_ d: Document, day: Day, course: ID? = nil) {
         var mine = Set<ID>()
+        let method = Method(wanted: d.settings.wanted)
         for c in d.cards.all where course == nil || c.course == course {
             if course != nil { mine.insert(c.id) }
             for m in c.memory {
@@ -94,7 +95,7 @@ public struct Progress: Equatable, Sendable {
                 case .new: fresh += 1
                 case .learning, .relearning: learning += 1; coming[0] += 1
                 case .known:
-                    if (m.stability ?? 0) >= Self.firm { known += 1 } else { learning += 1 }
+                    if method.days(m.stability ?? 0) >= Self.firm { known += 1 } else { learning += 1 }
                     if let x = m.due { let n = max(0, x.number - day.number); if n < 14 { coming[n] += 1 } }
                 }
             }

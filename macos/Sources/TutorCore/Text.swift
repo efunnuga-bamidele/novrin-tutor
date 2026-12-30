@@ -3,6 +3,7 @@ import Foundation
 /// What every reader makes of a file.
 enum Block: Equatable, Sendable {
     case heading(String), paragraph(String), item(String, isNumbered: Bool), row([String]), page(Int)
+    var letters: Int { switch self { case .heading(let s), .paragraph(let s), .item(let s, _): s.count; case .row(let c): c.reduce(0) { $0 + $1.count }; case .page: 0 } }
 }
 
 /// Material that was read, cut into passages.

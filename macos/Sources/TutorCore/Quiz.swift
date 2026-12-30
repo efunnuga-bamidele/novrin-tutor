@@ -8,6 +8,8 @@ public struct Quiz: Equatable, Sendable {
         public var choices: [String] = [], choice = 0
         /// Typed and gap: all that count, the first is shown.
         public var right: [String] = [], others: [String] = []
+        /// Answers of cards whose front differs only in small and capital letters.
+        public var near: [String] = []
         /// Matching: `partners` are mixed; `matching[n]` is the right one for `left[n]`.
         public var left: [String] = [], partners: [String] = [], matching: [Int] = []
         /// Order: mixed; `order` are the places of `mixed` in the right order.
@@ -56,13 +58,17 @@ public struct Quiz: Equatable, Sendable {
         case (.choice, .choice(let n)): return n == q.choice ? .right : .wrong
         case (.typed, .text(let s)), (.gap, .text(let s)):
             if s.allSatisfy(\.isWhitespace) { return .missed }
-            switch Judge.typed(s, right: q.right, others: q.others, isWord: isWord) { case .right: return .right; case .slip(let s): return .slip(s); case .close(let s): return .close(s); case .wrong: return .wrong }
+            switch Judge.typed(s, right: q.right, others: q.others, isWord: isWord) { case .right: return .right; case .slip(let s): return .slip(s); case .close(let s): return .close(s); case .wrong:
+                // “Polish” and “polish”: the app cannot know which was meant
+                if !q.near.isEmpty, case .right = Judge.typed(s, right: q.near) { return .close("This is the answer to a card that differs only in small and capital letters.") }
+                return .wrong
+            }
         case (.match, .match(let m)): return m.allSatisfy { $0 == nil } ? .missed : m.map { $0 ?? -1 } == q.matching ? .right : .wrong
         case (.order, .order(let o)): return o == q.order ? .right : .wrong
         default: return .missed
         }
     }
-    public func result(course: ID?, at: Int, day: Day, isTest: Bool, seconds: Int) -> Result { Result(course: course, at: at, day: day, count: items.count, right: rightCount, open: openCount, missed: missedCount, isTest: isTest, seconds: max(0, seconds)) }
+    public func result(course: ID?, at: Int, day: Day, isTest: Bool, seconds: Int) -> Result { Result(course: course, at: at, day: day, count: max(1, judged), right: rightCount, open: openCount, missed: missedCount, isTest: isTest, seconds: max(0, seconds)) }
 
     // MARK: Making one
 
@@ -89,17 +95,21 @@ public struct Quiz: Equatable, Sendable {
     /// The cards of a course, ready for looking up.
     private struct Book {
         let cards: [Card]
-        /// All backs that are right for a front.
-        var backs: [String: [String]] = [:]
-        var all: [(front: String, back: String, plain: String)] = []
+        /// All backs that are right for a front: exactly this one, and any that looks like it.
+        var exact: [String: [String]] = [:], backs: [String: [String]] = [:]
+        var all: [(front: String, back: String, plain: String)] = [], like: [String: [Card]] = [:]
         init(_ c: [Card]) {
             cards = c.filter { $0.kind == .basic && !$0.front.isEmpty && !$0.back.isEmpty && $0.frontPicture == nil }
             for x in c where x.kind == .basic && !x.back.isEmpty {
                 backs[Self.key(x), default: []].append(x.back)
+                exact[Self.exact(x), default: []].append(x.back)
                 all.append((Self.key(x), x.back, Words.fold(x.back)))
+                like[Self.key(x), default: []].append(x)
             }
         }
         static func key(_ c: Card) -> String { Words.fold(c.front) + (c.frontPicture.map { "#\($0)" } ?? "") }
+        /// With accents and capitals: schon and schön, Co and CO are different questions.
+        static func exact(_ c: Card) -> String { Words.clean(c.front, most: .max, lines: false).precomposedStringWithCanonicalMapping + (c.frontPicture.map { "#\($0)" } ?? "") }
         /// Answers of other cards that are not also right here.
         func wrong(for front: String, right: [String], _ dice: inout Dice) -> [String] {
             let mine = Set((right + (backs[front] ?? [])).map(Words.fold)), size = right[0].count, hasNumber = right[0].contains(where: \.isNumber)
@@ -126,7 +136,8 @@ public struct Quiz: Equatable, Sendable {
             guard left.count == 4 else { return nil }
             var i = Item(id: 0, kind: .match, prompt: "Which belong together?")
             i.mix(left, right, &dice)
-            i.origin = ids.contains { $0.origin == .model && !$0.isChanged } ? .model : .own
+            i.origin = ids.contains { $0.origin == .model } ? .model : .own
+            i.isChanged = ids.allSatisfy { $0.origin != .model || $0.isChanged }
             return i
         }
     }
@@ -156,13 +167,15 @@ public struct Quiz: Equatable, Sendable {
             return i
         }
         guard !c.back.isEmpty else { return nil }
-        let key = Book.key(c), rights = [c.back] + (book.backs[key] ?? []).filter { $0 != c.back }
+        let key = Book.key(c), exact = Book.exact(c), rights = [c.back] + (book.exact[exact] ?? []).filter { $0 != c.back }
         let wrong = kinds.contains(.choice) && c.back.count <= 200 ? book.wrong(for: key, right: rights, &dice) : []
         let mayType = kinds.contains(.typed) && isShort(c.back)
         if wrong.count >= 2, !mayType || Bool.random(using: &dice) { i.kind = .choice; i.choose(c.back, wrong, &dice); return i }
         guard mayType else { return nil }
         i.right = rights
-        i.others = book.all.lazy.filter { $0.front != key }.map(\.back)
+        let same = Words.plain(c.front)
+        i.near = (book.like[key] ?? []).filter { Book.exact($0) != exact && Words.plain($0.front) == same }.map(\.back)
+        i.others = book.all.lazy.filter { $0.front != key }.map(\.back) + (book.like[key] ?? []).filter { Words.plain($0.front) != same }.map(\.back)
         return i
     }
 }

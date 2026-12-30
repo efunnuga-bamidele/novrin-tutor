@@ -30,6 +30,7 @@ private struct Frame<Content: View>: View {
     @ViewBuilder let content: Content
     @State private var problem: String?
     @State private var height = 200.0
+    @State private var isLeaving = false
     @Environment(\.skin) private var skin
     @Environment(\.palette) private var palette
     var body: some View {
@@ -40,7 +41,8 @@ private struct Frame<Content: View>: View {
             if let problem { Hint(text: problem) }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
-                Button(button == nil ? "Close" : "Cancel") { model.sheet = nil }.modifier(PaneButton()).keyboardShortcut(.cancelAction)
+                Button(button == nil ? "Close" : "Cancel") { if model.sheet?.isForm == true, model.isTouched { isLeaving = true } else { model.sheet = nil } }.modifier(PaneButton()).keyboardShortcut(.cancelAction)
+                    .alert("Throw away what you have changed?", isPresented: $isLeaving) { Button("Throw Away", role: .destructive) { model.sheet = nil }; Button("Go On", role: .cancel) {} } message: { Text("It is not saved yet.") }
                 if let button { Button(button) { do { let s = model.sheet?.id; try go(); if model.sheet?.id == s { model.sheet = nil } } catch { problem = error.localizedDescription } }.buttonStyle(MainButton()).keyboardShortcut(.defaultAction).disabled(!model.unread.isEmpty) }
             }
         }
@@ -119,7 +121,7 @@ private struct CardForm: View {
                 picture(0)
                 Labelled("Back") { TextLine("Back", $card.back, example: "A short answer", lines: 2...6) }
                 picture(1)
-                Toggle("Ask in both directions", isOn: Binding { card.both } set: { on in if on { if !card.both { card.memory.append(Memory()) } } else if card.both { card.memory.removeLast() } }).toggleStyle(.checkbox).font(.system(size: 13))
+                Toggle("Ask in both directions", isOn: Binding { card.both } set: { on in model.isTouched = true; if on { if !card.both { card.memory.append(Memory()) } } else if card.both { card.memory.removeLast() } }).toggleStyle(.checkbox).font(.system(size: 13))
                 if old.both, !card.both { Hint(text: "What is known about the other direction is lost with this. ⌘Z brings it back.") }
             }
             Labelled("Tags, with commas between") { TextLine("Tags", $tags, example: "chapter 3, exam", most: 2_000) }
@@ -134,8 +136,8 @@ private struct CardForm: View {
         let id = n == 0 ? card.frontPicture : card.backPicture, side = n == 0 ? "front" : "back"
         HStack(spacing: 10) {
             if let p = pictures[n], let i = NSImage(data: p) { Image(nsImage: i).resizable().scaledToFit().frame(maxWidth: 160, maxHeight: 90).accessibilityLabel("New picture for the \(side)") } else if id != nil { CardPicture(model: model, id: id, most: 90, name: "Picture of the \(side)").frame(maxWidth: 160, alignment: .leading) }
-            Button(pictures[n] == nil && id == nil ? "Add a Picture…" : "Another Picture…") { files.pickPicture { pictures[n] = $0 } }.modifier(PaneButton()).accessibilityLabel("Picture for the \(side)")
-            if pictures[n] != nil || id != nil { Button("Remove Picture") { pictures[n] = nil; if n == 0 { card.frontPicture = nil } else { card.backPicture = nil } }.modifier(PaneButton()).accessibilityLabel("Remove the picture of the \(side)") }
+            Button(pictures[n] == nil && id == nil ? "Add a Picture…" : "Another Picture…") { files.pickPicture { pictures[n] = $0; model.isTouched = true } }.modifier(PaneButton()).accessibilityLabel("Picture for the \(side)")
+            if pictures[n] != nil || id != nil { Button("Remove Picture") { model.isTouched = true; pictures[n] = nil; if n == 0 { card.frontPicture = nil } else { card.backPicture = nil } }.modifier(PaneButton()).accessibilityLabel("Remove the picture of the \(side)") }
         }
     }
 }
@@ -149,7 +151,7 @@ private struct LessonForm: View {
             l.title = Words.clean(l.title, most: .max, lines: false); l.text = Words.clean(l.text, most: .max)
             try model.edit(draft != nil ? "Take Draft" : old.id == 0 ? "New Lesson" : "Change Lesson") { d in
                 if let draft { return try d.take(draft, as: .lesson(l)) }
-                if old.id != 0 { guard d.lessons[id: old.id] != nil else { throw Refusal("This lesson is not there any more.") }; if l != old { l.isChanged = old.isChanged || old.origin != .own } }
+                if old.id != 0 { guard d.lessons[id: old.id] != nil else { throw Refusal("This lesson is not there any more.") }; if l.title != old.title || l.text != old.text { l.isChanged = old.isChanged || old.origin != .own } }
                 d.put(l)
             }
         } content: {
@@ -239,7 +241,8 @@ private struct ListForm: View {
     @Environment(\.skin) private var skin
     var body: some View {
         let o = job.outcome, l = job.list
-        Frame(model: model, title: "Read “\(job.file)”", button: "Add \(Words.count(o.cards.count, "Card"))", width: 720) {
+        Frame(model: model, title: "Read “\(job.file)”", button: job.isLooking ? "One Moment…" : "Add \(Words.count(o.cards.count, "Card"))", width: 720) {
+            guard !job.isLooking else { throw Refusal("One moment, the list is still being read.") }
             guard !o.cards.isEmpty else { throw Refusal("There is nothing to add. Look which column is the front and which the back.") }
             try model.edit("Read List") { d in for c in o.cards { d.put(c) } }
             model.section = .courses; model.tab = .cards

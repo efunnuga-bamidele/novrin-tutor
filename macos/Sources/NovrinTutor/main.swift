@@ -79,6 +79,12 @@ import TutorCore
             for t in ["Do Not Quit", "Quit Without It"] { a.addButton(withTitle: t) }
             if a.runModal() == .alertFirstButtonReturn { window.makeKeyAndOrderFront(nil); return .terminateCancel }
         }
+        if let r = model.run, !r.isDone, r.answered > 0 {
+            let a = NSAlert()
+            (a.messageText, a.informativeText) = (r.isTest ? "Your test is not handed in yet" : "Your quiz is not finished", "If you quit now, it is lost. Your cards stay as they are.")
+            for t in ["Do Not Quit", "Quit Without It"] { a.addButton(withTitle: t) }
+            if a.runModal() == .alertFirstButtonReturn { window.makeKeyAndOrderFront(nil); return .terminateCancel }
+        }
         model.stopWriting()
         while !model.saveNow() {
             let a = NSAlert()

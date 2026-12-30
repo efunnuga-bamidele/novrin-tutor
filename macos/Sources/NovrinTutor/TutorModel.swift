@@ -15,7 +15,7 @@ struct World {
 @MainActor @Observable final class TutorModel {
     /// Why there is nothing to work with. The file stays as it is.
     struct Fault: Equatable { var title, text: String, mayReplace: Bool, isGone = false }
-    struct Toast: Identifiable { let id = UUID(); var text: String, button: String?; var run: (@MainActor () -> Void)? }
+    struct Toast: Identifiable { let id = UUID(); var text: String, button: String?; var isUndo = false; var run: (@MainActor () -> Void)? }
     /// A question with one button that does it.
     struct Ask: Identifiable { let id = UUID(); var title: String, text: String, button: String; var isGrave = true; var go: @MainActor () throws -> Void }
     enum Tab: String, CaseIterable { case material, drafts, cards, lessons, questions }
@@ -32,7 +32,7 @@ struct World {
         var isForm: Bool { switch self { case .ask, .read, .source, .list: false; default: true } }
     }
     /// The model is writing drafts.
-    struct Job: Equatable { var done = 0; var count: Int; var made = 0 }
+    struct Job: Equatable { var done = 0; var count: Int }
     /// Another explanation. It is not kept.
     struct Explanation: Equatable {
         let id = UUID(), kind: Explain
@@ -88,6 +88,7 @@ struct World {
     @ObservationIgnored private var waiting: Task<Void, Never>?
     @ObservationIgnored private var fading: Task<Void, Never>?
     @ObservationIgnored private var writing: Task<Void, Never>?
+    @ObservationIgnored private var written: [Draft] = []
     @ObservationIgnored private var explaining: Task<Void, Never>?
     @ObservationIgnored private var coming: Task<Void, Never>?
 
@@ -133,8 +134,8 @@ struct World {
     private func startEmpty() { take(.fresh) }
     /// Everything is replaced. What is here now stays as an earlier version.
     func restore(_ u: URL) throws {
-        guard saveNow() else { throw Refusal("Nothing was brought back, because the present state could not be saved first. \(saveProblem ?? "")") }
         stopWriting()
+        guard saveNow() else { throw Refusal("Nothing was brought back, because the present state could not be saved first. \(saveProblem ?? "")") }
         _ = try keeper.bringBack(u)
         load()
         say("The copy is back. What was here before is under Earlier versions.")
@@ -183,7 +184,11 @@ struct World {
 
     // MARK: Changing
 
-    private func changed() { replan(); save() }
+    private func changed() {
+        // Its “Undo” would mean another step now
+        if toast?.isUndo == true { toast = nil }
+        replan(); save()
+    }
     /// One step that can be undone.
     func edit<T>(_ title: String, _ body: (inout Document) throws -> T) throws -> T {
         guard isOpen else { throw Refusal("There is nothing open.") }
@@ -218,7 +223,7 @@ struct World {
         }
     }
     func hideToast() { toast = nil }
-    func sayRemoved(_ s: String) { say(s, button: "Undo") { [weak self] in self?.undo() } }
+    func sayRemoved(_ s: String) { say(s, button: "Undo") { [weak self] in self?.undo() }; toast?.isUndo = true }
     func busy(_ body: () async -> Void) async {
         guard !isBusy else { return say("One moment, something else is still being done.") }
         isBusy = true
@@ -334,6 +339,7 @@ struct World {
     func suggest(_ what: [Suggest.What], _ passages: [Passage]) {
         guard job == nil, let c = course, canWrite else { return }
         job = Job(count: what.count * passages.count)
+        written = []
         let w = writer
         writing = Task {
             var useless: String?
@@ -343,9 +349,7 @@ struct World {
                         let found = try await Suggest.drafts(k, p, course: c.id, by: w)
                         if Task.isCancelled { break outer }
                         guard document.passages[id: p.id] != nil, document.courses[id: c.id] != nil else { break outer }
-                        var n = 0
-                        attempt("Suggest") { d in for x in d.fresh(found) { d.put(x); n += 1 } }
-                        job?.made += n
+                        written += found
                     } catch let e as WriterError {
                         useless = e.localizedDescription
                         // The others would fail in the same way
@@ -355,14 +359,29 @@ struct World {
                     job?.done += 1
                 }
             }
-            let made = job?.made ?? 0
-            job = nil
+            // One step at the end: ⌘Z while learning takes back the last answer, not a draft
+            let made = Task.isCancelled ? 0 : putDrafts()
+            if !Task.isCancelled { job = nil }
             if let useless, !Task.isCancelled { messages.append(useless) }
             if made > 0 { say("\(Words.count(made, "draft")) written by Apple's model. They can be wrong: compare them with the passage.", button: "Show Drafts") { [self] in section = .courses; courseID = c.id; tab = .drafts } } else if useless == nil, !Task.isCancelled { say("Nothing new was written.") }
             lookForWriter()
         }
     }
-    func stopWriting() { writing?.cancel() }
+    /// What the model has written so far becomes drafts, in one step.
+    private func putDrafts() -> Int {
+        let all = written
+        written = []
+        var n = 0
+        if !all.isEmpty { attempt("Suggest") { d in for x in d.fresh(all) where d.courses[id: x.course] != nil && x.passage.map({ d.passages[id: $0] != nil }) ?? false { d.put(x); n += 1 } } }
+        return n
+    }
+    func stopWriting() {
+        guard job != nil else { return }
+        writing?.cancel()
+        job = nil
+        let n = putDrafts()
+        if n > 0 { say("Stopped. \(Words.count(n, "draft")) written before that.") }
+    }
     func explain(_ kind: Explain, passage: ID?, asked: String, right: String) {
         stopExplaining()
         let mine = Explanation(kind: kind), id = mine.id
@@ -486,7 +505,19 @@ struct World {
     let id = UUID(), file: String
     var list: Incoming { didSet { look() } }
     private(set) var outcome = Incoming.Outcome()
+    /// A long list takes a moment.
+    private(set) var isLooking = false
+    @ObservationIgnored private var turn = 0
     private let document: Document, course: ID
     init(file: String, list: Incoming, document: Document, course: ID) { (self.file, self.list, self.document, self.course) = (file, list, document, course); look() }
-    private func look() { outcome = list.outcome(course: course, in: document) }
+    private func look() {
+        turn += 1
+        let mine = turn, (l, c, d) = (list, course, document)
+        isLooking = true
+        Task {
+            let o = try? await apart { l.outcome(course: c, in: d) }
+            guard mine == turn, let o else { return }
+            (outcome, isLooking) = (o, false)
+        }
+    }
 }

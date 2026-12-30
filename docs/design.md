@@ -91,18 +91,18 @@ In this order: steps that are due (waiting for minutes), due cards, new cards mi
 
 ## Quizzes
 
-From the user's own questions and made from cards. Wrong choices are backs of other cards of the course, never one that is also right for the same front.
+From the user's own questions and made from cards. Wrong choices are backs of other cards of the course, never one that is also right for the same front. Two fronts are the same only with the same accents and capitals: *schon* and *schön* are two questions, and the answer to one is wrong for the other. When only capitals differ (*Polish*, *polish*), the answer to the other card is "close", for the user cannot always see which was meant. Matching never puts such cards side by side.
 
 A typed answer gets one of four judgements:
 
 | | |
 |---|---|
-| Right | the same after small and capital letters, spaces, end marks and kinds of quotation marks |
+| Right | the same after small and capital letters, spaces, end marks and kinds of quotation marks; .5 and 0.5; ½ and 1/2 |
 | Right, with a slip | an accent; one changed, missing, added or swapped letter in a word of 5 letters or more, two from 10 on. The first letter must be right. The slip is shown |
-| Close: you decide | the difference may be the point: *nitrate* and *nitrite*, *hyper* and *hypo*, *lactase* and *lactose*, a word more or less, "not"; what was typed is another real word (the spell checker of macOS is asked); capitals in answers of up to 3 letters (*Co* and *CO*); raised and lowered numbers; a point or comma in a number that can be read in two ways |
+| Close: you decide | the difference may be the point: *nitrate* and *nitrite*, *hyper* and *hypo*, *lactase* and *lactose*, a word more or less, "not"; what was typed is another real word (the spell checker of macOS is asked); capitals in answers of up to 3 letters (*Co* and *CO*); raised and lowered numbers; a point or comma in a number that can be read in two ways; a minus, a bracket or a "!" that can carry the meaning (*−x*, *Cl⁻*, *n!*, *2·(3+4)*), not a hyphen between words or a "!" after a sentence; the same number written in another way (0.5 for ½) |
 | Wrong | everything else; another number; and always when it is the answer to another card of the course |
 
-Every judgement can be changed by the user, and what is right is always shown with it, with the explanation and the passage. Quiz results do not move the cards; that would mix guessing among four with remembering.
+Every judgement can be changed by the user, and what is right is always shown with it, with the explanation and the passage. A quiz that is ended early counts only the questions that were judged. Quiz results do not move the cards; that would mix guessing among four with remembering.
 
 **Practice test**: a number of questions and minutes. Nothing is judged until the end. The clock is one that goes on while the Mac sleeps and does not care when somebody sets the time. Open "close" answers are counted as open, not as wrong, and questions without an answer are counted apart.
 
@@ -127,14 +127,16 @@ When opened: `quick_check`, every checksum, every value and every link between t
 
 **Earlier copies**: before the first change after a start and then at most once an hour. The newest 6 and the last of each of 10 days. They are in the same folder. On an APFS disk they are clones and take hardly any room. A **safe copy** can be saved anywhere and brought back.
 
-Undo and redo: 100 steps, answers too.
+Undo and redo: 100 steps, answers too. The "Undo" button in a message belongs to that one step and goes away with the next. What the model writes becomes drafts in one step at the end or when it is stopped, so that undoing while learning takes back an answer.
+
+The first file is made under another name and put in its place when it is whole, so a full disk leaves nothing in the way.
 
 A second start of the app shows the first one's window. A lock file sees to it.
 
 ## Import and export
 
 - **In**: CSV, tab-separated text, Anki's "Notes in Plain Text" and "Cards in Plain Text" (`#separator`, `#html`, `#deck column`, `#tags column`, `#notetype column`, `#guid column`, `#deck`, `#tags`). HTML becomes plain text; gaps `{{c1::word::hint}}` become one gap card for each number. Pictures and sounds are not in such files: they are counted and said. A preview shows what will come, which column is what, and what is already there. Schedules are not in Anki's text files.
-- **Out**: CSV, and Anki's text form. Pictures and the learning record are not in it, and the app says so. The safe copy has everything.
+- **Out**: CSV, and Anki's text form. Pictures and the learning record are not in it, and the app says so. Cards that Apple's model wrote say so in the lists too (a column "Written by", in Anki a tag `written-by-model`), and the mark comes back with them. The safe copy has everything.
 
 ## Limits
 

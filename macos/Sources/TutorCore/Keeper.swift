@@ -131,10 +131,14 @@ public final class Keeper: @unchecked Sendable {
         for p in ["journal_mode=delete", "synchronous=extra", "fullfsync=1", "secure_delete=1"] { try b.run("pragma \(p)") }
     }
     private static func create(_ u: URL) throws -> Database {
-        let f = open(u.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
+        // Under another name until it is whole: half a file would stand in the way of every later try
+        let half = u.deletingLastPathComponent().appendingPathComponent(".half-\(UUID().uuidString)")
+        defer { for e in ["", "-journal"] { unlink(half.path + e) } }
+        let f = open(half.path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC, 0o600)
         guard f >= 0 else { throw fault() }
         Darwin.close(f)
-        let b = try Database(u)
+        let b = try Database(half)
+        defer { b.close() }
         try prepare(b)
         try b.whole {
             try b.run("create table info (name text primary key, value text not null) without rowid")
@@ -145,7 +149,11 @@ public final class Keeper: @unchecked Sendable {
             try b.run("insert into item values (0, 0, ?, ?)", [.blob([UInt8](s)), .int(Int64(CRC.of(s)))])
             for (n, v) in [("format", format), ("version", String(version)), ("next", "1"), ("stamp", "0"), ("items", "1"), ("answers", "0")] { try b.run("insert into info values (?, ?)", [.text(n), .text(v)]) }
         }
-        return b
+        b.close()
+        guard renamex_np(half.path, u.path, UInt32(RENAME_EXCL)) == 0 else { throw fault() }
+        let whole = try Database(u)
+        try prepare(whole)
+        return whole
     }
     /// The database, made when there is none yet, and only when it is still the one that was read.
     private func ready() throws -> Database {
@@ -280,6 +288,8 @@ public final class Keeper: @unchecked Sendable {
             let half = folder.appendingPathComponent(".half-\(UUID().uuidString)")
             try Self.copy(u, to: half)
             if db != nil { try keep() } else if Self.isThere(file) { try setAside() }
+            // A save of the state before that still waits must not land on the copy
+            let last = lastRevision.map { $0 + 1 }
             db?.close()
             db = nil
             // Belongs to the file before; it must never meet the new one
@@ -289,6 +299,7 @@ public final class Keeper: @unchecked Sendable {
             Self.settle(folder)
             guard case .document(let d) = load() else { throw Refusal("The copy could not be opened in its new place.") }
             lastCopy = now()
+            lastRevision = last
             return d
         }
     }

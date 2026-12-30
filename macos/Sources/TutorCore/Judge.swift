@@ -17,7 +17,8 @@ public enum Judge {
         guard given.contains(where: { !$0.isWhitespace }), given.count <= Limits.text else { return .wrong }
         var best = Judgement.wrong
         for r in right {
-            let j = one(given, r, isWord)
+            var j = one(given, r, isWord)
+            if j == .right || rank(j) == 2, marks(given) != marks(r) { j = .close("A minus, a bracket or a “!” is different.") }
             if rank(j) > rank(best) { best = j }
             if best == .right { return .right }
         }
@@ -36,8 +37,14 @@ public enum Judge {
     private static let raised: [Character: Character] = ["⁰": "0", "¹": "1", "²": "2", "³": "3", "⁴": "4", "⁵": "5", "⁶": "6", "⁷": "7", "⁸": "8", "⁹": "9", "⁻": "-", "⁺": "+"]
     private static func pieces(_ s: String, raises: Bool = true) -> [Piece] {
         var t = "", wasRaised = false
-        for c in s.precomposedStringWithCanonicalMapping { if let r = raised[c] { if raises, !wasRaised { t.append("^") }; t.append(r); wasRaised = true } else { t.append(c); wasRaised = false } }
-        t = Words.plain(t)
+        for c in s.precomposedStringWithCanonicalMapping {
+            // 2½ is not 21⁄2
+            if let u = c.unicodeScalars.first?.value, (0xBC...0xBE).contains(u) || (0x2150...0x215E).contains(u), t.last?.isNumber == true { t.append(" ") }
+            if let r = raised[c] { if raises, !wasRaised { t.append("^") }; t.append(r); wasRaised = true } else { t.append(c); wasRaised = false }
+        }
+        t = Words.plain(t).replacingOccurrences(of: "\u{2044}", with: "/")
+        // .5 is 0.5
+        t = t.replacingOccurrences(of: "(^|[\\s(+*/=<>~≈$€£-])[.,](?=[0-9])", with: "$10.", options: .regularExpression)
         // U.S.A. is one word
         t = t.replacingOccurrences(of: "(?<=\\p{L})\\.(?=\\p{L}(?:\\.|$|\\s))", with: "", options: .regularExpression)
         // Thousands with a space between
@@ -64,6 +71,34 @@ public enum Judge {
             }
         }
         return out
+    }
+    /// Signs that mostly mean nothing (well-known, leaf (green), Paris!) and sometimes everything: −x, Cl⁻, n!, 2·(3+4).
+    private static func marks(_ s: String) -> String {
+        let c = Array(Words.plain(s)), isMaths = c.contains { "+*/=<>^√∫∑×·÷±≤≥≠⁄".contains($0) }
+        var out = ""
+        for (n, x) in c.enumerated() {
+            let a = n > 0 ? c[n - 1] : " ", b = n + 1 < c.count ? c[n + 1] : " "
+            func isEdge(_ c: Character) -> Bool { c.isWhitespace || "([{=+*/,;<>".contains(c) }
+            switch x {
+            case "-":
+                // Between two words or numbers it is a hyphen; before a number it belongs to the number
+                if isMaths ? !b.isNumber || !isEdge(a) : (isEdge(a) && (b.isLetter || b == "(")) || (a.isLetter && (b.isWhitespace || b == "+" || b == ")") && c.count <= 12) { out.append(x) }
+            case "!": if a.isNumber || a == ")" || a.isLetter && (n < 2 || !c[n - 2].isLetter) { out.append(x) }
+            case "(", ")", "[", "]", "{", "}": if isMaths { out.append(x) }
+            default: break
+            }
+        }
+        return out
+    }
+    /// 0.5, 1/2 and 2 1/2 as one number.
+    private static func amount(_ p: [Piece]) -> (Double, isFraction: Bool)? {
+        func whole(_ x: Piece) -> Double? { if case .number(let s) = x { values(s).first } else { nil } }
+        switch p.count {
+        case 1: return whole(p[0]).map { ($0, false) }
+        case 3: guard p[1] == .sign("/"), let a = whole(p[0]), let b = whole(p[2]), b != 0 else { return nil }; return (a / b, true)
+        case 4: guard p[2] == .sign("/"), let w = whole(p[0]), let a = whole(p[1]), let b = whole(p[3]), w >= 0, a > 0, b > a else { return nil }; return (w + a / b, true)
+        default: return nil
+        }
     }
     /// How a number can be read; the usual way first.
     private static func values(_ s: String) -> [Double] {
@@ -97,6 +132,10 @@ public enum Judge {
             (g, r) = (bare(g), bare(r))
         }
         if g == r { return letters(given, right) }
+        if let a = amount(g), let b = amount(r), a.isFraction || b.isFraction { return abs(a.0 - b.0) < 1e-9 ? .close("It is the same number, written in another way.") : .wrong }
+        // Ca²⁺ and Ca²⁻, x+1 and x−1
+        let plus = { (s: String) in s.filter { $0 == "+" || $0 == "⁺" }.count }, minus = { (s: String) in s.filter { "-−–⁻".contains($0) }.count }
+        if plus(given) != plus(right), minus(given) != minus(right), plus(given) + minus(given) == plus(right) + minus(right) { return .wrong }
         if pieces(given, raises: false) == pieces(right, raises: false) { return .close("A raised number can mean something else.") }
         func joined(_ p: [Piece]) -> String? { var s = ""; for x in p { guard case .word(let w) = x else { return nil }; s += w }; return s }
         if g.count != r.count, let a = joined(g), a == joined(r) { return .slip("Written “\(short(right))”.") }

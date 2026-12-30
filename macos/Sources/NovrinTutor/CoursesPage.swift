@@ -251,7 +251,7 @@ private struct CardLine: View {
             Text(verbatim: card.title.replacingOccurrences(of: "\n", with: " ")).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
             Text(verbatim: (card.kind == .gap ? Gap.answer(card.front) : card.back.isEmpty ? "(a picture)" : card.back).replacingOccurrences(of: "\n", with: " ")).lineLimit(1).foregroundStyle(skin.soft).frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) {
-            if card.origin == .model { Image(systemName: "sparkles").font(.system(size: 11)).foregroundStyle(skin.alarm).help("Written by Apple's model").accessibilityLabel("Written by Apple's model") }
+            ModelMark(origin: card.origin)
             if card.isHard { Image(systemName: "exclamationmark.circle").font(.system(size: 11)).foregroundStyle(skin.alarm).help("Hard card").accessibilityLabel("Hard card") }
             }
             .frame(width: 34, alignment: .trailing)
@@ -259,6 +259,11 @@ private struct CardLine: View {
         }
         .font(.system(size: 13.5)).frame(minHeight: 26).accessibilityElement(children: .combine)
     }
+}
+private struct ModelMark: View {
+    let origin: Origin
+    @Environment(\.skin) private var skin
+    var body: some View { if origin == .model { Image(systemName: "sparkles").font(.system(size: 11)).foregroundStyle(skin.alarm).help("Written by Apple's model").accessibilityLabel("Written by Apple's model") } }
 }
 private struct LessonsTab: View {
     let model: TutorModel, course: Course
@@ -270,7 +275,7 @@ private struct LessonsTab: View {
                 if all.isEmpty { Note("No lessons yet. A lesson is a short text of your own, or one that was suggested from a passage.") }
                 ForEach(all) { l in
                     Row(name: "“\(l.title.prefix(40))”", edit: { model.sheet = .lesson(l, draft: nil) }, delete: { if model.attempt("Remove Lesson", { $0.removeLesson(l.id) }) { model.sayRemoved("Lesson removed") } }) {
-                        Button { model.sheet = .read(l.id) } label: { HStack { Text(verbatim: l.title).lineLimit(1); Spacer(minLength: 8); Text("Read").fontWeight(.medium).underline() }.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Read “\(l.title)”")
+                        Button { model.sheet = .read(l.id) } label: { HStack { Text(verbatim: l.title).lineLimit(1); ModelMark(origin: l.origin); Spacer(minLength: 8); Text("Read").fontWeight(.medium).underline() }.contentShape(.rect) }.buttonStyle(.plain).accessibilityLabel("Read “\(l.title)”" + (l.origin == .model ? ", written by Apple's model" : ""))
                     }
                 }
             }
@@ -287,7 +292,7 @@ private struct QuestionsTab: View {
                 Button("New Question…") { model.sheet = .question(Question(course: course.id, kind: .choice, prompt: ""), draft: nil) }.modifier(PaneButton())
                 Note("Quizzes use these questions, and make others from your cards.")
                 Longer(all: Array(all), step: 60) { q in
-                    Row(name: "“\(q.prompt.prefix(40))”", edit: { model.sheet = .question(q, draft: nil) }, delete: { if model.attempt("Remove Question", { $0.removeQuestion(q.id) }) { model.sayRemoved("Question removed") } }) { Text(verbatim: q.prompt.replacingOccurrences(of: "\n", with: " ")).lineLimit(1); Spacer(minLength: 8); Note(Self.name(q.kind)).fixedSize() }
+                    Row(name: "“\(q.prompt.prefix(40))”", edit: { model.sheet = .question(q, draft: nil) }, delete: { if model.attempt("Remove Question", { $0.removeQuestion(q.id) }) { model.sayRemoved("Question removed") } }) { Text(verbatim: q.prompt.replacingOccurrences(of: "\n", with: " ")).lineLimit(1); ModelMark(origin: q.origin); Spacer(minLength: 8); Note(Self.name(q.kind)).fixedSize() }
                 }
             }
         }

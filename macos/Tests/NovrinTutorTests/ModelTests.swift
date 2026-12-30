@@ -183,4 +183,31 @@ private struct Slow: Writer {
         #expect(!m.attempt("x") { _ = $0.addCourse("no") })
         #expect(m.saveNow() && (try? Data(contentsOf: f)) == junk)
     }
+    /// The button names one step; after another it is gone, and the answer stays.
+    @Test func undoButtonOfAnOlderStep() throws {
+        defer { clean() }
+        let m = try model()
+        m.learn(nil)
+        m.putAway()
+        #expect(m.toast?.button == "Undo")
+        m.show(); m.answer(.good)
+        #expect(m.toast?.button != "Undo")
+    }
+    /// While the model writes, ⌘Z takes back the last answer and not a draft.
+    @Test func undoWhileTheModelWrites() async throws {
+        defer { clean() }
+        let m = try model(writer: DemoWriter(pause: 1))
+        #expect(await wait { m.canWrite })
+        m.attempt("x") { $0.removeDrafts(Set($0.drafts.map(\.id))) }
+        m.courseID = m.document.courses.first!.id
+        m.suggest([.cards, .questions], m.document.passages(of: m.document.materials.first!.id))
+        #expect(await wait { (m.job?.done ?? 9) >= 1 })
+        let log = m.document.log
+        m.learn(nil); m.show(); m.answer(.good)
+        m.undo()
+        #expect(m.document.log == log)
+        // Stopping keeps what was written
+        if m.job != nil { m.stopWriting() }
+        #expect(m.job == nil && !m.document.drafts.isEmpty)
+    }
 }
